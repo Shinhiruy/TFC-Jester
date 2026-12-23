@@ -1,0 +1,87 @@
+name: Build Jester iOS Theme
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'TFC_Jester_iOS_v122_Source.zip'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Extract Jester iOS source
+        run: |
+          mkdir -p ios_source
+          unzip -q TFC_Jester_iOS_v122_Source.zip -d ios_source
+
+      - name: Build Jester iOS Theme
+        run: |
+          mkdir -p dist
+
+          python3 <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          source = Path("ios_source")
+          css = list(source.rglob("KakaoTalkTheme.css"))
+
+          if len(css) != 1:
+              raise SystemExit("Theme CSS not found or duplicated")
+
+          root = css[0].parent
+          output = Path("dist/TFC_Jester_iOS_v122.ktheme")
+
+          with zipfile.ZipFile(
+              output, "w", zipfile.ZIP_DEFLATED
+          ) as archive:
+              for file in sorted(root.rglob("*")):
+                  if not file.is_file():
+                      continue
+
+                  relative = file.relative_to(root)
+
+                  if any(
+                      p.startswith(".") or p == "__MACOSX"
+                      for p in relative.parts
+                  ):
+                      continue
+
+                  if file.suffix.lower() in (
+                      ".css", ".png", ".jpg", ".jpeg"
+                  ):
+                      archive.write(file, relative.as_posix())
+
+          with zipfile.ZipFile(output) as archive:
+              if archive.testzip() is not None:
+                  raise SystemExit("Invalid theme archive")
+
+              if "KakaoTalkTheme.css" not in archive.namelist():
+                  raise SystemExit("Theme CSS missing")
+
+              if not any(
+                  n.startswith("Images/") and n.endswith(".png")
+                  for n in archive.namelist()
+              ):
+                  raise SystemExit("Theme images missing")
+
+              print("\n".join(archive.namelist()))
+
+          print("Jester iOS theme completed")
+          PY
+
+      - name: Upload Jester iOS Theme
+        uses: actions/upload-artifact@v4
+        with:
+          name: TFC-Jester-iOS-v122
+          path: dist/TFC_Jester_iOS_v122.ktheme
+          if-no-files-found: error
