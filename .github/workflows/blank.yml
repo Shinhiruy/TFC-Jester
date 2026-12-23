@@ -1,23 +1,54 @@
 name: Build Jester Android APK
+
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build APK
+
+      - name: Extract Jester source
+        run: |
+          mkdir -p jester_source
+          unzip -q TFC_Jester_Android_v120.zip -d jester_source
+          ls -la jester_source
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Android project
+        working-directory: jester_source
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Build Jester APK
+        working-directory: jester_source
+        run: |
+          ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Upload Jester APK
+        uses: actions/upload-artifact@v4
         with:
-          name: TFC-Jester-Android
-          path: build/outputs/apk/debug/*.apk
+          name: TFC-Jester-Android-v120
+          path: jester_source/build/outputs/apk/debug/*.apk
           if-no-files-found: error
